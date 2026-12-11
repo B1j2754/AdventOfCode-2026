@@ -1,0 +1,112 @@
+enum Type {
+    RELATIVE = "R",
+    ABSOLUTE = "A",
+    DOUBLE_RELATIVE = "D"
+}
+
+struct Node {
+    name: str, 
+    type: Type, 
+    x = 0, 
+    y = 0, 
+    anchor1 = "",
+    anchor2 = "",
+    resolved = false,
+}
+
+sprite main {
+    private data = import("../assets/data.csv");
+    private entries: list<Node> = [];
+    private x = 0;
+    private y = 0;
+
+    proc scan(@warp) -> void {
+        for ((i, line), enumerate(data)) {
+            private pieces = [];
+            private cache = "";
+            private index = 1;
+            
+            for (char, line) {
+                if (char == " " || char == ",") {
+                    pieces.add(cache);
+                    cache = "";
+                    index += 1;
+                }
+                else { cache += char; }
+            }
+            pieces.add(cache);
+            
+            if (pieces.contains("from")) {
+                # Single relative pos
+                entries.add(Node(
+                    name = pieces[1],
+                    type = Type.RELATIVE,
+                    x = pieces[3],
+                    y = pieces[4],
+                    anchor1 = pieces[6]
+                ));
+            } elif (pieces.contains("at")) {
+                # Absolute pos
+                entries.add(Node(
+                    name = pieces[1],
+                    type = Type.ABSOLUTE,
+                    x = pieces[4],
+                    y = pieces[5]
+                ));
+            } else {
+                # Double relative pos
+                entries.add(Node(
+                    name = pieces[1],
+                    type = Type.DOUBLE_RELATIVE,
+                    anchor1 = pieces[4],
+                    anchor2 = pieces[6]
+                ));
+            }
+        }
+    }
+
+    proc resolve(@warp, idx: num) -> void {
+        if (idx == 0) { return; }
+        if (entries[idx].resolved) { return; }
+
+        if (entries[idx].type == Type.ABSOLUTE) {
+            entries[idx].resolved = true;
+            return;
+        }
+
+        resolve(entries.name.indexOf(entries[idx].anchor1));
+        private idx_a1 = entries.name.indexOf(entries[idx].anchor1);
+        if (entries[idx].type == Type.RELATIVE) {
+            entries[idx].x += entries[idx_a1].x;
+            entries[idx].y += entries[idx_a1].y;
+            entries[idx].resolved = true;
+            return;
+        }
+
+        resolve(entries.name.indexOf(entries[idx].anchor2));
+        idx_a1 = entries.name.indexOf(entries[idx].anchor1); # Recompute bc no local vars
+        private idx_a2 = entries.name.indexOf(entries[idx].anchor2);
+        entries[idx].x = (entries[idx_a1].x + entries[idx_a2].x) / 2;
+        entries[idx].y = (entries[idx_a1].y + entries[idx_a2].y) / 2;
+        entries[idx].resolved = true;
+        return;
+    }
+
+    proc trace(@warp, idx: num) -> void {
+
+    }
+
+    events.onFlag() {
+        scan();
+
+        private idx = entries.name.indexOf("SHOVEL");
+        resolve(idx);
+        looks.say(f"({entries[idx].x}, {entries[idx].y})", 2);
+
+        idx = entries.name.indexOf("DPKR");
+        for (i, range(entries.length())) {
+            resolve(i);
+        }
+        looks.say(f"({entries[idx].x}, {entries[idx].y})", 2);
+    }
+}
